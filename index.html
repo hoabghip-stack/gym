@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="AI-powered gym workout tracker using MediaPipe Pose. Automatically counts reps for Push-up, Squat, Sit-up, Jumping Jack, Burpee, and Plank using your camera." />
+    <title>AI Gym Tracker — Smart Workout Counter</title>
+
+    <!-- Preconnect for faster font loading -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <!-- App Styles -->
+    <link rel="stylesheet" href="style.css" />
+
+    <!-- Favicon emoji fallback -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏋️</text></svg>" />
+</head>
+<body>
+
+<div class="app-wrapper">
+
+    <!-- ═══════════════════════════════════════════
+         HEADER
+    ═══════════════════════════════════════════ -->
+    <header class="app-header">
+        <div class="logo">
+            <span class="logo-icon">🏋️</span>
+            <div>
+                <div>AI GYM TRACKER</div>
+                <div class="logo-sub">POWERED BY MEDIAPIPE POSE</div>
+            </div>
+        </div>
+        <div class="header-actions">
+            <button id="btn-theme-toggle" title="Toggle light/dark mode">🌙 Dark</button>
+            <button class="btn btn-success btn-sm" id="btn-save-workout">💾 Save Workout</button>
+        </div>
+    </header>
+
+    <!-- ═══════════════════════════════════════════
+         TAB NAVIGATION
+    ═══════════════════════════════════════════ -->
+    <nav class="nav-tabs" role="tablist" aria-label="Main navigation">
+        <button class="nav-tab active" data-tab="workout" role="tab" aria-selected="true" id="nav-workout">
+            🏋️ Workout
+        </button>
+        <button class="nav-tab" data-tab="history" role="tab" aria-selected="false" id="nav-history">
+            📋 History
+        </button>
+        <button class="nav-tab" data-tab="dashboard" role="tab" aria-selected="false" id="nav-dashboard">
+            📊 Dashboard
+        </button>
+        <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false" id="nav-settings">
+            ⚙️ Settings
+        </button>
+    </nav>
+
+    <!-- ═══════════════════════════════════════════
+         TAB 1 — WORKOUT
+    ═══════════════════════════════════════════ -->
+    <section id="tab-workout" class="tab-section active" role="tabpanel">
+        <div class="main-content">
+            <div class="workout-grid">
+
+                <!-- ── Left: Camera ──────────────────────── -->
+                <div class="camera-panel">
+
+                    <!-- Camera View -->
+                    <div class="glass-card" style="padding:0; overflow:hidden;">
+                        <div class="camera-container" id="camera-container">
+
+                            <!-- Hidden video source for MediaPipe -->
+                            <video id="video-element" playsinline muted autoplay
+                                   style="position:absolute;opacity:0;pointer-events:none;"></video>
+
+                            <!-- Canvas receives skeleton overlay -->
+                            <canvas id="canvas-overlay"></canvas>
+
+                            <!-- Placeholder shown when camera off -->
+                            <div class="camera-placeholder" id="camera-placeholder">
+                                <div class="placeholder-icon">📷</div>
+                                <p>Camera is off<br/>
+                                   <small class="text-muted">Press <strong>Start Camera</strong> to begin AI pose detection</small>
+                                </p>
+                            </div>
+
+                            <!-- HUD overlays -->
+                            <div class="camera-hud">
+                                <div class="hud-left">
+                                    <span class="fps-badge" id="fps-display">0 FPS</span>
+                                </div>
+                                <div class="hud-right">
+                                    <span class="tracking-badge state-idle" id="tracking-state">⚫ Idle</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Camera Controls -->
+                    <div class="glass-card">
+                        <div class="card-title">📷 Camera Controls</div>
+                        <div class="camera-controls">
+                            <button class="btn btn-primary" id="btn-start-camera">
+                                📷 Start Camera
+                            </button>
+                            <button class="btn btn-danger" id="btn-stop-camera" style="display:none;">
+                                ⏹ Stop Camera
+                            </button>
+                            <button class="btn" id="btn-flip-camera" style="display:none;" title="Flip between front/rear camera">
+                                🔄 Flip
+                            </button>
+                        </div>
+                        <p class="text-muted mt-sm" style="font-size:0.78rem;">
+                            ℹ️ Allow camera access when prompted. Works best in Chrome or Edge.
+                        </p>
+                    </div>
+
+                    <!-- AI Feedback -->
+                    <div class="ai-feedback-card" id="ai-feedback-card">
+                        <p id="ai-feedback-text">🏋️ Select an exercise and start your camera to begin!</p>
+                    </div>
+
+                    <!-- Save Workout (mobile) -->
+                    <div class="save-workout-wrap" style="display:none;" id="mobile-save-btn">
+                        <button class="btn btn-success full-width" onclick="GymApp.app.saveCurrentWorkout()">
+                            💾 Save Workout
+                        </button>
+                    </div>
+
+                </div><!-- /camera-panel -->
+
+                <!-- ── Right: Controls ───────────────────── -->
+                <div class="controls-panel">
+
+                    <!-- Exercise Selector -->
+                    <div class="glass-card">
+                        <div class="card-title">🎯 Select Exercise</div>
+                        <div class="exercise-grid">
+                            <button class="exercise-pill active" data-exercise="Push-up" id="ex-pushup">
+                                <span class="pill-icon">💪</span>
+                                Push-up
+                            </button>
+                            <button class="exercise-pill" data-exercise="Squat" id="ex-squat">
+                                <span class="pill-icon">🦵</span>
+                                Squat
+                            </button>
+                            <button class="exercise-pill" data-exercise="Sit-up" id="ex-situp">
+                                <span class="pill-icon">🤸</span>
+                                Sit-up
+                            </button>
+                            <button class="exercise-pill" data-exercise="Jumping Jack" id="ex-jj">
+                                <span class="pill-icon">⭐</span>
+                                Jumping Jack
+                            </button>
+                            <button class="exercise-pill" data-exercise="Burpee" id="ex-burpee">
+                                <span class="pill-icon">🔥</span>
+                                Burpee
+                            </button>
+                            <button class="exercise-pill" data-exercise="Plank" id="ex-plank">
+                                <span class="pill-icon">🏊</span>
+                                Plank
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Big Rep Counter -->
+                    <div class="glass-card">
+                        <div class="rep-counter-large">
+                            <div class="stat-label" id="label-reps" style="margin-bottom:8px; letter-spacing:0.12em;">REPS</div>
+                            <div class="rep-number" id="stat-reps">0</div>
+                            <div class="rep-state-badge" id="stat-state">⬆ UP</div>
+                        </div>
+                    </div>
+
+                    <!-- Stats Grid -->
+                    <div class="glass-card">
+                        <div class="card-title">📈 Session Stats</div>
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-label">Sets</div>
+                                <div class="stat-value" id="stat-sets">1</div>
+                            </div>
+                            <div class="stat-card highlight">
+                                <div class="stat-label">Best</div>
+                                <div class="stat-value" id="stat-best">0</div>
+                                <div class="stat-sub">session PR</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Time</div>
+                                <div class="stat-value" id="stat-time" style="font-size:1.4rem;">00:00</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Calories</div>
+                                <div class="stat-value" id="stat-calories" style="font-size:1.4rem;">0</div>
+                                <div class="stat-sub">kcal</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Rep/min</div>
+                                <div class="stat-value" id="stat-rpm" style="font-size:1.5rem;">0</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Total Reps</div>
+                                <div class="stat-value" id="stat-total" style="font-size:1.5rem;">0</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Timer -->
+                    <div class="glass-card">
+                        <div class="card-title">⏱ Workout Timer</div>
+                        <div class="timer-display" id="timer-display">00:00</div>
+                        <div class="timer-controls">
+                            <button class="btn btn-primary" id="btn-timer-start">
+                                <span class="btn-icon">▶</span> Start
+                            </button>
+                            <button class="btn" id="btn-timer-reset">
+                                ↺ Reset
+                            </button>
+                        </div>
+
+                        <div class="divider"></div>
+
+                        <!-- Rest Countdown -->
+                        <div class="card-title">💤 Rest Timer</div>
+                        <div class="rest-btns">
+                            <button class="rest-btn" data-secs="15">15s</button>
+                            <button class="rest-btn" data-secs="30">30s</button>
+                            <button class="rest-btn" data-secs="60">60s</button>
+                            <button class="rest-btn" data-secs="90">90s</button>
+                            <button class="rest-btn" data-secs="120">120s</button>
+                        </div>
+
+                        <!-- Rest active panel -->
+                        <div class="rest-panel" id="rest-panel">
+                            <div class="rest-label">💤 REST</div>
+                            <div class="rest-countdown" id="rest-countdown-display">00:00</div>
+                            <button class="btn btn-sm" id="btn-cancel-rest" style="margin-top:12px;">
+                                ✕ Cancel Rest
+                            </button>
+                        </div>
+                    </div>
+
+                </div><!-- /controls-panel -->
+
+            </div><!-- /workout-grid -->
+        </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════
+         TAB 2 — HISTORY
+    ═══════════════════════════════════════════ -->
+    <section id="tab-history" class="tab-section" role="tabpanel">
+        <div class="main-content">
+            <div class="glass-card">
+                <div class="history-header">
+                    <div class="flex-row">
+                        <h2 style="font-size:1.1rem;">📋 Workout History</h2>
+                        <span class="history-count" id="history-count">0 sessions</span>
+                    </div>
+                    <div class="history-actions">
+                        <button class="btn btn-primary btn-sm" id="btn-export-csv">
+                            📄 Export CSV
+                        </button>
+                        <button class="btn btn-sm" id="btn-export-pdf" style="border-color:rgba(168,85,247,0.4);color:#a855f7;background:rgba(168,85,247,0.08);">
+                            📑 Export PDF
+                        </button>
+                        <button class="btn btn-danger btn-sm" id="btn-clear-history">
+                            🗑️ Clear All
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table id="history-table" aria-label="Workout history">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Exercise</th>
+                                <th>Reps</th>
+                                <th>Sets</th>
+                                <th>Duration</th>
+                                <th>Calories</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody">
+                            <tr>
+                                <td colspan="8" class="empty-state">
+                                    <div class="empty-icon">🏋️</div>
+                                    <p>No workouts recorded yet.<br/>Complete a session and press <strong>Save Workout</strong>!</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════
+         TAB 3 — DASHBOARD
+    ═══════════════════════════════════════════ -->
+    <section id="tab-dashboard" class="tab-section" role="tabpanel">
+        <div class="main-content">
+
+            <!-- Summary Cards -->
+            <div class="dashboard-grid">
+                <div class="summary-card" style="--accent-color:#00d4ff;">
+                    <span class="summary-icon">🔥</span>
+                    <div class="summary-value" id="dash-streak">0</div>
+                    <div class="summary-label">Day Streak</div>
+                </div>
+                <div class="summary-card" style="--accent-color:#00ff88;">
+                    <span class="summary-icon">📅</span>
+                    <div class="summary-value" id="dash-sessions">0</div>
+                    <div class="summary-label">Total Sessions</div>
+                </div>
+                <div class="summary-card" style="--accent-color:#a855f7;">
+                    <span class="summary-icon">💪</span>
+                    <div class="summary-value" id="dash-reps">0</div>
+                    <div class="summary-label">Total Reps</div>
+                </div>
+                <div class="summary-card" style="--accent-color:#f97316;">
+                    <span class="summary-icon">🔥</span>
+                    <div class="summary-value" id="dash-calories">0</div>
+                    <div class="summary-label">Total kcal</div>
+                </div>
+            </div>
+
+            <!-- PR Card -->
+            <div class="glass-card" style="margin-bottom:20px;">
+                <div class="card-title">🏆 Personal Records (Best single session reps)</div>
+                <div class="pr-list" id="dash-pr">
+                    <span style="color:var(--text3);border:none;background:none;">No records yet</span>
+                </div>
+            </div>
+
+            <!-- Charts -->
+            <div class="charts-grid">
+                <div class="chart-card glass-card">
+                    <div class="chart-title">💪 Reps per Day (Last 7 Days)</div>
+                    <div class="chart-container">
+                        <canvas id="chart-reps" aria-label="Reps per day chart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card glass-card">
+                    <div class="chart-title">🔥 Calories per Day (Last 7 Days)</div>
+                    <div class="chart-container">
+                        <canvas id="chart-calories" aria-label="Calories per day chart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card glass-card">
+                    <div class="chart-title">⏱ Workout Minutes per Day</div>
+                    <div class="chart-container">
+                        <canvas id="chart-time" aria-label="Workout time chart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card glass-card">
+                    <div class="chart-title">🎯 Exercise Distribution</div>
+                    <div class="chart-container">
+                        <canvas id="chart-dist" aria-label="Exercise distribution chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════
+         TAB 4 — SETTINGS
+    ═══════════════════════════════════════════ -->
+    <section id="tab-settings" class="tab-section" role="tabpanel">
+        <div class="main-content">
+            <form id="settings-form">
+                <div class="settings-grid">
+
+                    <!-- ── General Settings ─────────────────────── -->
+                    <div class="glass-card">
+                        <div class="settings-section-title">⚙️ General</div>
+
+                        <div class="form-group">
+                            <label for="setting-weight">Body Weight (kg)</label>
+                            <input class="form-input" type="number" id="setting-weight" min="30" max="200" step="0.5" value="70" />
+                            <small class="text-muted">Used for calorie estimation</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="setting-reps-per-set">Reps per Set</label>
+                            <input class="form-input" type="number" id="setting-reps-per-set" min="1" max="200" step="1" value="10" />
+                            <small class="text-muted">Auto-advance to next set when reached</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="setting-complexity">Model Complexity</label>
+                            <select class="form-input" id="setting-complexity">
+                                <option value="0">0 — Lite (fastest)</option>
+                                <option value="1" selected>1 — Full (recommended)</option>
+                                <option value="2">2 — Heavy (most accurate)</option>
+                            </select>
+                            <small class="text-muted">Higher = more accurate but slower FPS</small>
+                        </div>
+
+                        <div class="toggle-row">
+                            <div class="toggle-info">
+                                <span>Sound Effects</span>
+                                <span>Beeps on rep/set completion</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="setting-sound" checked />
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="toggle-row">
+                            <div class="toggle-info">
+                                <span>Voice Count</span>
+                                <span>"One, Two, Three…" spoken aloud</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="setting-speech" checked />
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- ── Appearance ────────────────────────────── -->
+                    <div class="glass-card">
+                        <div class="settings-section-title">🎨 Appearance</div>
+
+                        <div class="form-group">
+                            <label>Accent Color</label>
+                            <div class="color-picker-wrap">
+                                <input type="color" id="setting-accent" value="#00d4ff" />
+                                <span class="text-muted" style="font-size:0.8rem;">Neon highlight color used throughout the app</span>
+                            </div>
+                        </div>
+
+                        <div class="toggle-row">
+                            <div class="toggle-info">
+                                <span>Dark Mode</span>
+                                <span>Toggle via the header button</span>
+                            </div>
+                            <button type="button" id="btn-theme-toggle" style="margin:0;">🌙 Toggle</button>
+                        </div>
+
+                        <div class="divider"></div>
+                        <div class="settings-section-title" style="margin-top:4px;">📋 Quick Presets</div>
+                        <div class="flex-row" style="flex-wrap:wrap; gap:8px;">
+                            <button type="button" class="btn btn-sm" onclick="applyPreset('#00d4ff')">💎 Neon Blue</button>
+                            <button type="button" class="btn btn-sm" onclick="applyPreset('#00ff88')">💚 Matrix Green</button>
+                            <button type="button" class="btn btn-sm" onclick="applyPreset('#a855f7')">💜 Purple</button>
+                            <button type="button" class="btn btn-sm" onclick="applyPreset('#f97316')">🟠 Orange</button>
+                            <button type="button" class="btn btn-sm" onclick="applyPreset('#f43f5e')">❤️ Red</button>
+                        </div>
+                    </div>
+
+                    <!-- ── Detection Thresholds ──────────────────── -->
+                    <div class="glass-card">
+                        <div class="settings-section-title">🎯 Exercise Thresholds</div>
+                        <p class="text-muted" style="font-size:0.78rem; margin-bottom:14px;">
+                            Adjust angle thresholds for each exercise. Decrease "down" angle for stricter form detection.
+                        </p>
+
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                            <div class="form-group">
+                                <label>Push-up: Down angle (°)</label>
+                                <input class="form-input" type="number" id="setting-pushup-down" min="40" max="130" value="90" />
+                            </div>
+                            <div class="form-group">
+                                <label>Push-up: Up angle (°)</label>
+                                <input class="form-input" type="number" id="setting-pushup-up" min="120" max="180" value="160" />
+                            </div>
+                            <div class="form-group">
+                                <label>Squat: Down angle (°)</label>
+                                <input class="form-input" type="number" id="setting-squat-down" min="50" max="140" value="100" />
+                            </div>
+                            <div class="form-group">
+                                <label>Squat: Up angle (°)</label>
+                                <input class="form-input" type="number" id="setting-squat-up" min="130" max="180" value="160" />
+                            </div>
+                            <div class="form-group">
+                                <label>Sit-up: Up angle (°)</label>
+                                <input class="form-input" type="number" id="setting-situp-up" min="20" max="100" value="60" />
+                            </div>
+                            <div class="form-group">
+                                <label>Sit-up: Down angle (°)</label>
+                                <input class="form-input" type="number" id="setting-situp-down" min="100" max="170" value="130" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ── About & Tips ─────────────────────────── -->
+                    <div class="glass-card">
+                        <div class="settings-section-title">📖 Tips & Shortcuts</div>
+
+                        <div style="display:flex; flex-direction:column; gap:10px; font-size:0.85rem; color:var(--text2);">
+                            <div>💪 <strong>Push-up</strong> — Face camera from the side; full body visible</div>
+                            <div>🦵 <strong>Squat</strong> — Step back so full legs are in frame</div>
+                            <div>🤸 <strong>Sit-up</strong> — Camera from the side, feet visible</div>
+                            <div>⭐ <strong>Jumping Jack</strong> — Full body from front, step back</div>
+                            <div>🔥 <strong>Burpee</strong> — Full body visible; ample floor space</div>
+                            <div>🏊 <strong>Plank</strong> — Camera from the side; hold for time</div>
+                        </div>
+
+                        <div class="divider"></div>
+
+                        <div class="settings-section-title" style="margin-top:4px;">ℹ️ About</div>
+                        <p style="font-size:0.8rem; color:var(--text3); line-height:1.7;">
+                            AI Gym Tracker uses <strong>MediaPipe Pose</strong> (33-point skeleton) 
+                            to detect body landmarks in real-time. All processing happens 
+                            <strong>100% on-device</strong> — no data is sent to any server.
+                            Works best in <strong>Chrome</strong> or <strong>Edge</strong>.
+                        </p>
+
+                        <div class="divider"></div>
+
+                        <div class="settings-section-title" style="margin-top:4px;">🗑️ Data Management</div>
+                        <div class="flex-row" style="flex-wrap:wrap;">
+                            <button type="button" class="btn btn-danger btn-sm" onclick="if(confirm('Clear ALL history?')){GymApp.storage.clearAllSessions();GymApp.app.showToast('History cleared','info');}">
+                                Clear History
+                            </button>
+                        </div>
+                    </div>
+
+                </div><!-- /settings-grid -->
+
+                <div style="text-align:center; margin-top:20px;">
+                    <button type="submit" class="btn btn-primary" style="padding:12px 40px; font-size:1rem;">
+                        ✅ Save Settings
+                    </button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+</div><!-- /app-wrapper -->
+
+<!-- ═══════════════════════════════════════════
+     EDIT SESSION MODAL
+═══════════════════════════════════════════ -->
+<div class="modal-backdrop" id="edit-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+        <div class="modal-title" id="modal-title">✏️ Edit Workout Session</div>
+
+        <div class="form-group">
+            <label for="edit-reps">Reps</label>
+            <input class="form-input" type="number" id="edit-reps" min="0" />
+        </div>
+        <div class="form-group">
+            <label for="edit-sets">Sets</label>
+            <input class="form-input" type="number" id="edit-sets" min="1" />
+        </div>
+        <div class="form-group">
+            <label for="edit-calories">Calories (kcal)</label>
+            <input class="form-input" type="number" id="edit-calories" step="0.1" min="0" />
+        </div>
+        <div class="form-group">
+            <label for="edit-notes">Notes</label>
+            <input class="form-input" type="text" id="edit-notes" placeholder="Optional notes…" maxlength="200" />
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn btn-sm" id="btn-cancel-edit">Cancel</button>
+            <button class="btn btn-primary btn-sm" id="btn-save-edit">💾 Save Changes</button>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     TOAST CONTAINER
+═══════════════════════════════════════════ -->
+<div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+<!-- ═══════════════════════════════════════════
+     CDN DEPENDENCIES
+═══════════════════════════════════════════ -->
+<!-- MediaPipe Pose -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+<!-- jsPDF + AutoTable (PDF export) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js" crossorigin="anonymous"></script>
+
+<!-- ═══════════════════════════════════════════
+     APP SCRIPTS (order matters — no modules)
+═══════════════════════════════════════════ -->
+<script src="js/utils.js"></script>
+<script src="js/pose.js"></script>
+<script src="js/exercise.js"></script>
+<script src="js/timer.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/script.js"></script>
+
+<!-- ── Inline helpers (tiny, non-module global functions) ── -->
+<script>
+    /** Apply accent color preset from settings tab quick buttons */
+    function applyPreset(color) {
+        document.getElementById('setting-accent').value = color;
+        document.documentElement.style.setProperty('--accent', color);
+        document.documentElement.style.setProperty('--accent-glow', color + '40');
+        if (window.GymApp && window.GymApp.app) {
+            window.GymApp.app.showToast('🎨 Accent color updated! Save to keep it.', 'info');
+        }
+    }
+
+    /** Update theme toggle button label based on current theme */
+    function syncThemeButton() {
+        const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+        const btns = document.querySelectorAll('#btn-theme-toggle');
+        btns.forEach(b => { b.textContent = isDark ? '☀️ Light' : '🌙 Dark'; });
+    }
+
+    // Sync on load
+    document.addEventListener('DOMContentLoaded', function () {
+        syncThemeButton();
+
+        // Keep theme button in sync when toggled
+        document.getElementById('btn-theme-toggle') &&
+        document.getElementById('btn-theme-toggle').addEventListener('click', function () {
+            setTimeout(syncThemeButton, 50);
+        });
+
+        // Show mobile save button on small screens
+        if (window.innerWidth <= 1100) {
+            const m = document.getElementById('mobile-save-btn');
+            if (m) m.style.display = 'block';
+        }
+    });
+</script>
+
+</body>
+</html>
